@@ -5345,18 +5345,17 @@ function trBind(){
 
 // ===================================================================
 //   F2-FEEDBACK: F2 friert die Seite als Bild ein, man malt drauf (einkreisen, Pfeile) und schreibt eine Notiz.
-//   «Speichern & weiterarbeiten» legt die Notiz online ab (Firestore «feedback»), die nächste F2-Notiz kommt in
-//   dieselbe Sitzung. «Übergeben» schliesst die Sitzung ab. Abholen: tools/feedback.js (→ feedback/<Sitzung>/ mit
+//   Ein Knopf «Absenden»: die Meldung (Bild, bemaltes Bild, Notiz, Zustand) geht online in Firestore «feedback»
+//   und ist gleich abgeschlossen (1× F2 = 1 Meldung). Abholen: tools/feedback.js (→ feedback/<Sitzung>/ mit
 //   NN_bild.jpg, NN_bemalt.jpg, BERICHT.md). In der App kann niemand fremdes Feedback lesen.
 // ===================================================================
-const APP_VERSION = 'v14 · 08.12.2026';
+const APP_VERSION = 'v15 · 08.12.2026';
 const FBK_PENS = [['Rot','#FF5A3C'],['Gelb','#FFD426'],['Türkis','#4DF2FF']];
 const FBK_TXT = {
   hilfe:'Mit der Maus (oder dem Finger) aufs Bild malen: Fehler einkreisen, Pfeil ziehen. Rechts schreibst du, was dir aufgefallen ist.',
-  gesammelt:'Schon gesammelt: %d', notiz:'z.B. «Der Knopf Weiter reagiert nicht» oder «Hier wäre eine Erklärung gut»',
-  weiter:'💾 Speichern & weiterarbeiten', uebergeben:'📨 Übergeben', abbrechen:'Abbrechen',
-  gespeichert:'📝 Notiz %d gespeichert. Mit F2 kannst du die nächste machen.', leer:'Nichts zum Übergeben',
-  fertig:'🐸 %d Notizen übergeben. Danke!', fertigChat:'🐸 %d Notizen übergeben. Im Chat einfach «mein Feedback ist fertig» einfügen.',
+  notiz:'z.B. «Der Knopf Weiter reagiert nicht» oder «Hier wäre eine Erklärung gut»',
+  senden:'📨 Absenden', abbrechen:'Abbrechen', leer:'Schreib kurz, was dir aufgefallen ist, oder kreise es im Bild ein.',
+  fertig:'🐸 Danke! Deine Meldung ist angekommen.', fertigChat:'🐸 Meldung angekommen. Im Chat einfach «mein Feedback ist fertig» einfügen.',
   login:'Bitte zuerst anmelden, dann geht Feedback mit F2.', fehler:'Speichern hat nicht geklappt. Bist du mit dem Internet verbunden?',
   speichert:'Speichert …', bild:'Bild wird gemacht …'
 };
@@ -5378,7 +5377,7 @@ async function fbkShot(){   // sichtbarer Bildschirm-Ausschnitt als Bild
   const h2c = await loadH2C();
   return h2c(document.body, { x:scrollX, y:scrollY, width:innerWidth, height:innerHeight, windowWidth:document.documentElement.clientWidth, windowHeight:innerHeight,
     scale:Math.min(devicePixelRatio || 1, 1.5), backgroundColor:'#0a1311', useCORS:true, logging:false, 
-    onclone: doc=>{ const s = doc.createElement('style'); s.textContent = 'html,body{background:#0a1311!important} body::before,body::after,body > html2canvaspseudoelement{display:none!important} *,*::before,*::after{animation-delay:-60s!important;animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important}'; doc.head.appendChild(s); },   // verschwommene Deko-Kreise kann html2canvas nicht, sie würden als Flecken erscheinen
+    onclone: doc=>{ const s = doc.createElement('style'); s.textContent = 'html,body{background:#0a1311!important} body::before,body::after,body > html2canvaspseudoelement{display:none!important} *,*::before,*::after{animation-delay:-60s!important;animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important}'; doc.head.appendChild(s); doc.querySelectorAll('img[src$="icon.svg"]').forEach(i=> i.src = 'icon-192.png'); },   // verschwommene Deko-Kreise kann html2canvas nicht, sie würden als Flecken erscheinen
     ignoreElements: el=> el.id==='fbkWrap' || el.classList.contains('toast') });
 }
 function fbkStamp(){ const d = new Date(), p = n=> String(n).padStart(2, '0'); return `${todayIso()}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`; }
@@ -5414,15 +5413,13 @@ function fbkBuild(){
       <div class="eyebrow">F2 · Feedback</div>
       <h2>Was ist dir <span class="o">aufgefallen?</span></h2>
       <p class="fbk-help">${FBK_TXT.hilfe}</p>
-      ${fbk.n ? `<p class="fbk-count">${FBK_TXT.gesammelt.replace('%d', fbk.n)}</p>` : ''}
       <div class="fbk-pens">${FBK_PENS.map(([n,c],i)=> `<button type="button" class="fbk-pen ${i===FBK_PENS.findIndex(p=> p[1]===fbk.pen) ? 'on' : ''}" data-pen="${c}" aria-pressed="${c===fbk.pen}"><i style="background:${c}"></i>${n}</button>`).join('')}
         <button type="button" class="fbk-pen undo" data-undo title="Letzten Strich weg" aria-label="Letzten Strich weg">↩</button></div>
       <textarea id="fbkNote" placeholder="${FBK_TXT.notiz}"></textarea>
       <p class="fbk-err" id="fbkErr" hidden></p>
-      <button type="button" class="btn wide" data-fbk="weiter">${FBK_TXT.weiter}</button>
-      <button type="button" class="btn dark wide" data-fbk="uebergeben">${FBK_TXT.uebergeben}</button>
+      <button type="button" class="btn wide" data-fbk="senden">${FBK_TXT.senden}</button>
       <button type="button" class="fbk-cancel" data-fbk="abbrechen">${FBK_TXT.abbrechen}</button>
-      <p class="fbk-foot">«Übergeben» = du bist fertig mit Feedback · Esc = schliessen</p>
+      <p class="fbk-foot">Die Meldung geht direkt an Patrik · Esc = schliessen</p>
     </aside>`;
   document.body.appendChild(w);
   const cv = $id('fbkCanvas'); cv.width = fbk.img.width; cv.height = fbk.img.height; fbkDraw();
@@ -5437,7 +5434,7 @@ function fbkBuild(){
     if(pen){ fbk.pen = pen.dataset.pen; w.querySelectorAll('[data-pen]').forEach(b=>{ const on = b===pen; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
     if(e.target.closest('[data-undo]')){ fbk.strokes.pop(); fbkDraw(); return; }
     const a = e.target.closest('[data-fbk]'); if(!a) return;
-    ({ weiter:fbkSaveGo, uebergeben:fbkHandover, abbrechen:fbkClose })[a.dataset.fbk]();
+    ({ senden:fbkSend, abbrechen:fbkClose })[a.dataset.fbk]();
   });
   requestAnimationFrame(()=> w.classList.add('show'));
   setTimeout(()=> $id('fbkNote')?.focus(), 60);
@@ -5473,23 +5470,18 @@ function fbkBusy(on, txt){
   w.querySelectorAll('[data-fbk]').forEach(b=> b.disabled = on);
   const err = $id('fbkErr'); err.hidden = !txt; err.textContent = txt || ''; err.classList.toggle('info', !!on);
 }
-async function fbkSaveGo(){
-  fbkBusy(true, FBK_TXT.speichert);
-  try{ await fbkSaveEntry(); }catch(e){ console.warn('F2 speichern', e); fbkBusy(false, FBK_TXT.fehler); return; }
-  fbkClose(); toast(FBK_TXT.gespeichert.replace('%d', fbk.n));
-}
-async function fbkHandover(){
+// Ein Knopf: «Absenden» speichert die Meldung und schliesst sie gleich ab (1× F2 = 1 Meldung)
+async function fbkSend(){
+  if(!$id('fbkNote').value.trim() && !fbk.strokes.length){ fbkBusy(false, FBK_TXT.leer); $id('fbkNote').focus(); return; }
   const lead = cloud.scope === 'alle';
   if(lead){ try{ navigator.clipboard.writeText('mein Feedback ist fertig').catch(()=>{}); }catch(e){} }   // sofort, solange der Klick noch «frisch» ist
   fbkBusy(true, FBK_TXT.speichert);
   try{
-    if($id('fbkNote').value.trim() || fbk.strokes.length) await fbkSaveEntry();
-    const n = fbk.n;
-    if(!n){ fbkClose(); toast(FBK_TXT.leer); return; }
-    await fbkTimeout(CloudAPI.addFeedback({ ...fbkBase(), typ:'uebergeben', anzahl:n }), 20000);
+    await fbkSaveEntry();
+    await fbkTimeout(CloudAPI.addFeedback({ ...fbkBase(), typ:'uebergeben', anzahl:fbk.n }), 20000);
     fbk.sitzung = ''; fbk.n = 0; fbkPersist();
-    fbkClose(); toast((lead ? FBK_TXT.fertigChat : FBK_TXT.fertig).replace('%d', n));
-  }catch(e){ console.warn('F2 übergeben', e); fbkBusy(false, FBK_TXT.fehler); }
+    fbkClose(); toast(lead ? FBK_TXT.fertigChat : FBK_TXT.fertig);
+  }catch(e){ console.warn('F2 absenden', e); fbkBusy(false, FBK_TXT.fehler); }
 }
 function fbkClose(){
   fbk.open = false;
