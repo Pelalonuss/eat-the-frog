@@ -793,6 +793,13 @@ html.view input[type=text]:focus, html.view textarea:focus{ background:transpare
 }
 
 @media (prefers-reduced-motion: reduce){ .tab-ind{ transition:none; } }
+/* Trainer-Bericht: nur das Bericht-Blatt drucken, nicht das A4-Tagesblatt */
+@media print{
+  html.trprinting body > *:not(#trPrintBox){ display:none !important; }
+  html.trprinting, html.trprinting body{ background:#fff !important; }
+  html.trprinting body::before, html.trprinting body::after{ display:none !important; }
+  html.trprinting #trPrintBox{ display:block !important; }
+}
 @media print{
   .topnav, .side, #p-start, #p-methode, #p-planen, #p-heute, #p-abend, #p-verlauf, #p-trainer, .modal-bg, .tour, .helpfab{ display:none !important; }
   #p-a4{ display:block !important; min-height:0 !important; }
@@ -1439,12 +1446,7 @@ html.view input[type=text]:focus, html.view textarea:focus{ background:transpare
 
   /* ---- Trainer-Bericht zum Drucken / als PDF (Kopie der Statistik, hell fürs Papier, im Stil der Website) ---- */
   #trPrintBox{ display:none; }
-  @media print{
-    html.trprinting body > *:not(#trPrintBox){ display:none !important; }
-    html.trprinting, html.trprinting body{ background:#fff !important; }
-    html.trprinting body::before, html.trprinting body::after{ display:none !important; }
-    html.trprinting #trPrintBox{ display:block !important; }
-  }
+  /* Beim Drucken holt trPrintCss() diese Bildschirm-Regeln ins Druckbild (siehe unten, @media print ausserhalb) */
   #trPrintBox{ padding:5mm 6mm; color:#14201d; font-family:Inter,system-ui,sans-serif; font-size:11px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   #trPrintBox *{ animation:none !important; transition:none !important; }
   .prhead{ display:flex; align-items:center; gap:16px; padding:16px 20px; border-radius:16px; color:#eef5f3;
@@ -5386,7 +5388,7 @@ function trBind(){
 //   und ist gleich abgeschlossen (1× F2 = 1 Meldung). Abholen: tools/feedback.js (→ feedback/<Sitzung>/ mit
 //   NN_bild.jpg, NN_bemalt.jpg, BERICHT.md). In der App kann niemand fremdes Feedback lesen.
 // ===================================================================
-const APP_VERSION = 'v16 · 08.12.2026';
+const APP_VERSION = 'v17 · 08.12.2026';
 const FBK_PENS = [['Rot','#FF5A3C'],['Gelb','#FFD426'],['Türkis','#4DF2FF']];
 const FBK_TXT = {
   hilfe:'Mit der Maus (oder dem Finger) aufs Bild malen: Fehler einkreisen, Pfeil ziehen. Rechts schreibst du, was dir aufgefallen ist.',
@@ -5531,6 +5533,20 @@ addEventListener('keydown', e=>{
   if(e.key === 'Escape' && fbk.open){ e.preventDefault(); e.stopImmediatePropagation(); fbkClose(); }
 }, true);
 
+// Die App-Gestaltung steht in «@media screen»-Blöcken (damit das A4-Tagesblatt sauber druckt).
+// Für den Bericht werden diese Regeln kurz auch fürs Drucken eingeschaltet und danach wieder entfernt.
+function trPrintCss(on){
+  const old = $id('trPrintCss'); if(old) old.remove();
+  if(!on) return;
+  let css = '';
+  for(const sh of document.styleSheets){
+    let rules; try{ rules = sh.cssRules; }catch(e){ continue; }
+    for(const r of rules) if(r instanceof CSSMediaRule && r.media.mediaText.trim() === 'screen')
+      for(const x of r.cssRules) if(x instanceof CSSStyleRule) css += x.cssText + '\n';
+  }
+  const st = document.createElement('style'); st.id = 'trPrintCss'; st.textContent = '@media print{\n' + css + '}';
+  document.head.appendChild(st);
+}
 // Trainer-Bericht drucken / als PDF:die aktuelle Ansicht (Übersicht oder eine Person) als helles A4-Dokument mit eigenem Kopf
 function trPrint(){
   const src = $id('trWrap'); if(!src || !TRS.users) return;
@@ -5556,8 +5572,9 @@ function trPrint(){
     <footer class="prfoot"><span><b>EAT THE FROG</b> · eatthefrog.web.app</span><span>Visio Coaching · ${escapeHtml(ortTxt)} · vertraulich</span></footer>`;
   const oldTitle = document.title;
   document.title = `Eat the Frog – ${title} – ${chDate(today)}`;          // = Dateiname beim «Als PDF speichern»
+  trPrintCss(true);
   document.documentElement.classList.add('trprinting');
-  const done = ()=>{ removeEventListener('afterprint', done); document.documentElement.classList.remove('trprinting'); document.title = oldTitle; };
+  const done = ()=>{ removeEventListener('afterprint', done); document.documentElement.classList.remove('trprinting'); trPrintCss(false); document.title = oldTitle; };
   addEventListener('afterprint', done);
   setTimeout(()=> window.print(), 80);
 }
