@@ -1354,6 +1354,23 @@ html.view input[type=text]:focus, html.view textarea:focus{ background:transpare
   .tchart .tl{ font-size:9.5px; color:var(--txt-soft); white-space:nowrap; text-align:center; line-height:1.25; min-height:24px; }
   .tchart .tc.we .tl{ opacity:.45; }
   .tchart.many{ gap:2px; } .tchart.many .tl{ min-height:13px; overflow:visible; } .tchart.many .tb{ border-radius:3px 3px 1px 1px; }
+  .tchart .tc{ cursor:default; border-radius:7px; transition:background .12s; }
+  .tchart .tb{ transition:opacity .15s, filter .15s, box-shadow .15s, transform .15s; transform-origin:bottom; }
+  .tchart:hover .tc .tb{ opacity:.5; }
+  .tchart .tc:hover{ background:rgba(141,224,211,.07); }
+  .tchart .tc:hover .tb{ opacity:1; filter:brightness(1.18); box-shadow:0 0 14px rgba(141,224,211,.55); transform:scaleX(1.12); }
+  .tchart .tc:hover .tb.lo{ box-shadow:0 0 14px rgba(255,208,122,.55); }
+  .tchart .tc:hover .tl{ color:var(--txt); opacity:1; }
+  #chartTip{ position:fixed; z-index:9000; left:0; top:0; pointer-events:none; opacity:0; transform:translate(-50%,calc(-100% - 4px)) scale(.92); transform-origin:50% 100%;
+    transition:opacity .1s, transform .12s; background:linear-gradient(160deg,rgba(26,46,41,.97),rgba(12,24,21,.97)); border:1px solid rgba(141,224,211,.35);
+    border-radius:12px; padding:7px 12px 8px; box-shadow:0 10px 28px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.2); text-align:center; white-space:nowrap; }
+  #chartTip.on{ opacity:1; transform:translate(-50%,calc(-100% - 10px)) scale(1); }
+  #chartTip::after{ content:''; position:absolute; left:50%; bottom:-6px; width:10px; height:10px; margin-left:-5px; transform:rotate(45deg);
+    background:rgba(12,24,21,.97); border-right:1px solid rgba(141,224,211,.35); border-bottom:1px solid rgba(141,224,211,.35); }
+  #chartTip small{ display:block; font-size:11px; font-weight:600; color:var(--txt-soft); letter-spacing:.02em; }
+  #chartTip b{ display:block; font-size:16px; font-weight:800; color:var(--mint); margin-top:1px; }
+  #chartTip.lo b{ color:#ffd07a; } #chartTip.zero b{ color:var(--txt-soft); font-size:14px; }
+  @media print{ #chartTip{ display:none!important; } }
   .tlist{ margin-top:12px; display:flex; flex-direction:column; gap:7px; }
   .tlrow{ display:flex; align-items:center; gap:12px; background:rgba(255,255,255,.04); border-radius:12px; padding:10px 12px; font-size:14px; }
   .tlrow .tx{ flex:1; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -5199,15 +5216,35 @@ function renderTrainer(){
   trBind();
 }
 // Balken pro Tag (Wert 0..1 oder Anzahl)
-function trChart(days, val, label, max){
+function trChart(days, val, label, max, tip){
   const vals = days.map(val), mx = max || Math.max(1, ...vals.map(v=> v||0));
-  // Viele Tage (90): keine Zahlen über den Balken (sonst überlappen sie), Wert steht im Tooltip; Achse nur montags
+  // Viele Tage (90): keine Zahlen über den Balken (sonst überlappen sie), Wert erscheint beim Drüberfahren (#chartTip); Achse nur montags
   const many = days.length > 31;
-  return `<div class="tchart ${many ? 'many' : ''}">${days.map((d,i)=>{ const v = vals[i];
-    return `<div class="tc ${isWe(d)?'we':''}" title="${shortDay(d)}, ${chDate(d)}: ${label(v)}">${many ? '' : `<span class="tn2">${v ? label(v) : ''}</span>`}
-      <div class="tb ${!v ? 'zero' : (max===1 && v<.5) ? 'lo' : ''}" style="height:${v ? Math.max(4, v/mx*100) : 3}%"></div>
+  return `<div class="tchart ${many ? 'many' : ''}">${days.map((d,i)=>{ const v = vals[i], cls = !v ? 'zero' : (max===1 && v<.5) ? 'lo' : '';
+    return `<div class="tc ${isWe(d)?'we':''}" data-day="${shortDay(d)}, ${chDate(d)}" data-val="${escapeHtml((tip || label)(v))}" data-cls="${cls}">${many ? '' : `<span class="tn2">${v ? label(v) : ''}</span>`}
+      <div class="tb ${cls}" style="height:${v ? Math.max(4, v/mx*100) : 3}%"></div>
       <span class="tl">${!many ? WD2[dateOfIso(d).getDay()] + '<br>' + dateOfIso(d).getDate() + '.' : dateOfIso(d).getDay()===1 ? dateOfIso(d).getDate() + '.' + (dateOfIso(d).getMonth()+1) + '.' : ''}</span></div>`; }).join('')}</div>`;
 }
+// Eigenes Hover-Fenster für die Balken (statt dem langsamen Browser-Tooltip)
+(function(){
+  let tip = null, cur = null;
+  const hide = ()=>{ cur = null; if(tip) tip.classList.remove('on'); };
+  const show = (tc)=>{
+    if(!tip){ tip = document.createElement('div'); tip.id = 'chartTip'; tip.innerHTML = '<small></small><b></b>'; document.body.appendChild(tip); }
+    if(cur !== tc){ cur = tc; tip.firstChild.textContent = tc.dataset.day || ''; tip.lastChild.textContent = tc.dataset.val || '';
+      tip.className = tc.dataset.cls || ''; }
+    const bar = tc.querySelector('.tb') || tc, r = bar.getBoundingClientRect(), c = tc.getBoundingClientRect();
+    const w = tip.offsetWidth / 2 + 8, x = Math.min(innerWidth - w, Math.max(w, c.left + c.width / 2));
+    tip.style.left = x + 'px'; tip.style.top = Math.max(r.top, 70) + 'px';
+    requestAnimationFrame(()=> cur === tc && tip.classList.add('on'));
+  };
+  const pick = e=>{ const tc = e.target.closest && e.target.closest('.tchart .tc'); if(tc && !tc.closest('#trPrintBox')) show(tc); else if(cur) hide(); };
+  document.addEventListener('pointerover', pick);
+  document.addEventListener('pointerdown', pick);
+  document.addEventListener('scroll', hide, { passive:true, capture:true });
+  addEventListener('blur', hide);
+  document.documentElement.addEventListener('pointerleave', hide);
+})();
 function trMatrix(mat){
   const tot = Object.values(mat).reduce((a,b)=> a+b, 0);
   if(!tot) return '<p class="vsub" style="margin-top:12px">Noch keine sortierten Aufgaben.</p>';
@@ -5265,9 +5302,9 @@ function trOverview(users, since, head){
       <div class="kpi"><b>${avg(tasks)!=null ? avg(tasks).toFixed(1) : '–'}</b><span>Aufgaben pro Tag</span><small>${logins} Anmeldungen insgesamt</small></div>
     </div>
     <div class="vcard"><div class="vct"><h3>📈 Nutzung pro Tag</h3><span class="vleg">Anzahl Personen mit Plan</span></div>
-      ${trChart(days, (d)=> perDay[days.indexOf(d)].n, v=> String(v))}</div>
+      ${trChart(days, (d)=> perDay[days.indexOf(d)].n, v=> String(v), 0, v=> v ? v + (v === 1 ? ' Person' : ' Personen') + ' mit Plan' : 'niemand geplant')}</div>
     <div class="vcard"><div class="vct"><h3>✅ Ø erledigt pro Tag</h3><span class="vleg">gelb = unter 50 %</span></div>
-      ${trChart(days, (d)=> perDay[days.indexOf(d)].rate, v=> pct(v), 1)}</div>
+      ${trChart(days, (d)=> perDay[days.indexOf(d)].rate, v=> pct(v), 1, v=> v ? 'Ø ' + pct(v) + ' erledigt' : 'nichts erledigt')}</div>
     <div class="tgrid">
       <div class="vcard"><h3>🐌 Am meisten aufgeschoben</h3><p class="vsub">Offene Aufgaben, die immer wieder auf morgen wandern</p>
         ${moved.length ? `<div class="tlist">${moved.map(m=> `<div class="tlrow click" data-tuid="${escapeHtml(m.who.uid)}"><div class="tx">${escapeHtml(m.text)}<small>${escapeHtml(m.who.name||'Ohne Namen')}</small></div><span class="tv">${m.n}× verschoben</span></div>`).join('')}</div>` : '<p class="vsub" style="margin-top:12px">Zum Glück noch nichts 🎉</p>'}</div>
@@ -5308,7 +5345,7 @@ function trDetail(u, since, head){
       <div class="kpi"><b>${s.tasks!=null ? s.tasks.toFixed(1) : '–'}</b><span>Aufgaben pro Tag</span><small>Ø ${s.mins ? minLabel(Math.round(s.mins)) : '–'} verplant</small></div>
     </div>
     <div class="vcard"><div class="vct"><h3>✅ Erledigt pro Tag</h3><span class="vleg">leer = kein Plan · gelb = unter 50 %</span></div>
-      ${trChart(days, d=> byIso[d] && trIn(byIso[d], since) ? Math.max(.001, dayMetrics(byIso[d]).rate) : 0, v=> v < .01 ? '0 %' : pct(v), 1)}</div>
+      ${trChart(days, d=> byIso[d] && trIn(byIso[d], since) ? Math.max(.001, dayMetrics(byIso[d]).rate) : 0, v=> v < .01 ? '0 %' : pct(v), 1, v=> !v ? 'kein Plan' : (v < .01 ? '0 %' : pct(v)) + ' erledigt')}</div>
     <div class="tgrid">
       <div class="vcard"><h3>💬 «Was lief heute gut?»</h3>
         ${goods.length ? `<div class="goodlist">${goods.map(r=> `<div><small>${shortDay(r.iso)}, ${chDate(r.iso)}</small>${escapeHtml(r.good.trim())}</div>`).join('')}</div>` : '<p class="vsub" style="margin-top:12px">Noch keine Einträge.</p>'}</div>
@@ -5349,7 +5386,7 @@ function trBind(){
 //   und ist gleich abgeschlossen (1× F2 = 1 Meldung). Abholen: tools/feedback.js (→ feedback/<Sitzung>/ mit
 //   NN_bild.jpg, NN_bemalt.jpg, BERICHT.md). In der App kann niemand fremdes Feedback lesen.
 // ===================================================================
-const APP_VERSION = 'v15 · 08.12.2026';
+const APP_VERSION = 'v16 · 08.12.2026';
 const FBK_PENS = [['Rot','#FF5A3C'],['Gelb','#FFD426'],['Türkis','#4DF2FF']];
 const FBK_TXT = {
   hilfe:'Mit der Maus (oder dem Finger) aufs Bild malen: Fehler einkreisen, Pfeil ziehen. Rechts schreibst du, was dir aufgefallen ist.',
